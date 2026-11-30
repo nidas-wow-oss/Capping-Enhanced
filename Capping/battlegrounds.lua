@@ -177,47 +177,69 @@ local function body()
 					return (awin and format(f2, maxscore, ltime)) or format(f2, ltime, maxscore)
 				end
 
+				local GetNumWorldStateUI = GetNumWorldStateUI
+				local function ParseLine(text)
+					if not text or text == "" then return end
+					local b, s, m = strmatch(text, lookup[2 + currentbg])
+					if not b then b, s, m = strmatch(text, "(%d+)%D+(%d+)/(%d+)") end
+					return tonumber(b), tonumber(s), tonumber(m)
+				end
+				local function ReadScores()
+					local ab, as, hb, hs, mx
+					local n = (GetNumWorldStateUI and GetNumWorldStateUI()) or 3
+					for i = 1, n do
+						local _, _, text, icon = GetWorldStateUIInfo(i)
+						local b, s, m = ParseLine(text)
+						if b and s then
+							icon = strlower(icon or "")
+							local horde = strfind(icon, "horde", 1, true)
+							local ally = strfind(icon, "alliance", 1, true)
+							if horde or (not ally and ab) then
+								if not hb then hb, hs = b, s end
+							elseif not ab then
+								ab, as = b, s
+							end
+							mx = mx or m
+						end
+					end
+					return ab, as, hb, hs, mx
+				end
+
 				function Capping:UPDATE_WORLD_STATES()
 
 					local currenttime = GetTime()
+					local ABases, AScore, HBases, HScore, MaxScore = ReadScores()
+					if not (ABases and AScore and HBases and HScore) then return end
+					MaxScore = (MaxScore and MaxScore > 0) and MaxScore or 1600
 
-					local _, _, text3 = GetWorldStateUIInfo(currentbg)
-					local base, score, smax = strmatch(text3 or "", lookup[2 + currentbg])
-					local ABases, AScore, MaxScore = tonumber(base), tonumber(score), tonumber(smax) or 2000
-
-					_, _, text3 = GetWorldStateUIInfo(currentbg + 1)
-					base, score, smax = strmatch(text3 or "", lookup[2 + currentbg])
-					local HBases, HScore = tonumber(base), tonumber(score)
-
-					if ABases and HBases then
-						abases, hbases = ABases, HBases
-						if ascore ~= AScore then
-							ascore, atime, updatetime = AScore, currenttime, true
-						end
-						if hscore ~= HScore then
-							hscore, htime, updatetime = HScore, currenttime, true
-						end
-					end
-
+					if ascore ~= AScore or abases ~= ABases then ascore, atime, updatetime = AScore, currenttime, true end
+					if hscore ~= HScore or hbases ~= HBases then hscore, htime, updatetime = HScore, currenttime, true end
+					abases, hbases = ABases, HBases
 					if not updatetime then return end
 					updatetime = nil
 
-					local apps, hpps = lookup[currentbg][abases], lookup[currentbg][hbases]
-					if not apps or not hpps or apps <= 0 or hpps <= 0 then return end
+					local apps, hpps = lookup[currentbg][abases] or 0, lookup[currentbg][hbases] or 0
 
-					local ATime = ((MaxScore - ascore) / apps) - (currenttime - atime)
-					local HTime = ((MaxScore - hscore) / hpps) - (currenttime - htime)
+					local ATime = apps > 0 and (((MaxScore - ascore) / apps) - (currenttime - atime)) or nil
+					local HTime = hpps > 0 and (((MaxScore - hscore) / hpps) - (currenttime - htime)) or nil
+					if (not ATime and not HTime) or ascore >= MaxScore or hscore >= MaxScore then
+						return self:StopBar("EstFinal")
+					end
 
 					local f = self:GetBar("EstFinal")
 					local elapsed = (f and f:IsShown() and (f.duration - f.remaining)) or 0
-					if HTime < ATime then
-						self:StartBar("EstFinal", HTime + elapsed, HTime, GetIconData("horde", "symbol"), "horde", nil, nil, getlscore(HTime, apps, ascore, MaxScore))
+					if HTime and (not ATime or HTime < ATime) then
+						if HTime <= 0 then return self:StopBar("EstFinal") end
+						self:StartBar("EstFinal", HTime + elapsed, HTime, GetIconData("horde", "symbol"), "horde", nil, nil, getlscore(HTime, apps, ascore + apps * (currenttime - atime), MaxScore))
 					else
-						self:StartBar("EstFinal", ATime + elapsed, ATime, GetIconData("alliance", "symbol"), "alliance", nil, nil, getlscore(ATime, hpps, hscore, MaxScore, true))
+						if ATime <= 0 then return self:StopBar("EstFinal") end
+						self:StartBar("EstFinal", ATime + elapsed, ATime, GetIconData("alliance", "symbol"), "alliance", nil, nil, getlscore(ATime, hpps, hscore + hpps * (currenttime - htime), MaxScore, true))
 					end
 				end
 			end
-			currentbg, updatetime, ascore, atime, abases, hscore, htime, hbases = bg, nil, 0, 0, 0, 0, 0, 0
+
+			currentbg, updatetime, ascore, atime, abases, hscore, htime, hbases = bg, nil, nil, nil, nil, nil, nil, nil
+			Capping:StopBar("EstFinal")
 			Capping:RegisterTempEvent("UPDATE_WORLD_STATES")
 		end
 	end

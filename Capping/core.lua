@@ -941,11 +941,24 @@ function Capping:UpdateCountText()
 	ACountText:SetText(na or "")
 	HCountText:SetText(nh or "")
 
-	local offset = ((not auf1Icon:GetTexture() or auf1Icon:GetTexture() == "") and 1) or 0
-	local iconA = _G["AlwaysUpFrame"..(1 + offset).."Icon"]
-	local iconH = _G["AlwaysUpFrame"..(2 + offset).."Icon"]
+	local iconA, iconH
+	for i = 1, 6 do
+		local ic = _G["AlwaysUpFrame"..i.."Icon"]
+		local auf = _G["AlwaysUpFrame"..i]
+		if not ic then break end
+		local tex = auf and auf:IsShown() and strlower(ic:GetTexture() or "") or ""
+		if not iconA and strfind(tex, "alliance", 1, true) then iconA = ic
+		elseif not iconH and strfind(tex, "horde", 1, true) then iconH = ic end
+	end
+	if not iconA and not iconH then
+		local offset = ((not auf1Icon:GetTexture() or auf1Icon:GetTexture() == "") and 1) or 0
+		iconA = _G["AlwaysUpFrame"..(1 + offset).."Icon"]
+		iconH = _G["AlwaysUpFrame"..(2 + offset).."Icon"]
+	end
 	if iconA then SetPoints(ACountText, "TOPLEFT", iconA, "TOPLEFT", 3, 2, "BOTTOMRIGHT", iconA, "BOTTOMRIGHT", -19, 16) end
 	if iconH then SetPoints(HCountText, "TOPLEFT", iconH, "TOPLEFT", 3, 2, "BOTTOMRIGHT", iconH, "BOTTOMRIGHT", -19, 16) end
+	ACountText:SetText(iconA and na or "")
+	HCountText:SetText(iconH and nh or "")
 end
 
 function Capping:CreateText(parent, fontsize, justifyH, tlrp, tlx, tly, brrp, brx, bry)
